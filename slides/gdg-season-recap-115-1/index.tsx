@@ -1671,10 +1671,14 @@ const LiveBadge = ({ status, count }: { status: 'demo' | 'live' | 'error'; count
  * Starts once data is in; non-live instances jump straight to 'reveal'.
  */
 type Phase = 'wait' | 'reel' | 'reveal';
+/** Minimum number of name changes in a reel, so a small pool still gets a proper roll. */
+const MIN_FLICKS = 10;
 const useSuspense = (on: boolean, candidates: string[], winner: string | undefined) => {
   const hasData = !!winner;
   const [phase, setPhase] = useState<Phase>(on ? 'wait' : 'reveal');
   const [flick, setFlick] = useState('');
+  // Bumped on every flick so the fade replays even when the same name comes up again.
+  const [flickId, setFlickId] = useState(0);
   const started = useRef(false);
   const pool = useRef<string[]>([]);
   pool.current = candidates;
@@ -1690,8 +1694,6 @@ const useSuspense = (on: boolean, candidates: string[], winner: string | undefin
     const timers: number[] = [];
     timers.push(
       window.setTimeout(() => {
-        // One candidate has nothing to cycle through: the reel would just freeze on it.
-        if (pool.current.length < 2) return setPhase('reveal');
         setPhase('reel');
         let delay = 55;
         let t = 0;
@@ -1699,9 +1701,11 @@ const useSuspense = (on: boolean, candidates: string[], winner: string | undefin
         const tick = () => {
           const list = pool.current.length ? pool.current : ['?'];
           setFlick(list[k++ % list.length]);
+          setFlickId((n) => n + 1);
           t += delay;
           delay *= 1.12;
-          if (t < 1600) timers.push(window.setTimeout(tick, delay));
+          // At least MIN_FLICKS changes, even when only one or two names are in the pool.
+          if (t < 1600 || k < MIN_FLICKS) timers.push(window.setTimeout(tick, delay));
           else setPhase('reveal');
         };
         tick();
@@ -1712,7 +1716,7 @@ const useSuspense = (on: boolean, candidates: string[], winner: string | undefin
       started.current = false;
     };
   }, [on, hasData]);
-  return { phase, flick };
+  return { phase, flick, flickId };
 };
 
 const Dots = ({ color }: { color: string }) => (
@@ -1748,7 +1752,7 @@ const AwardPage = ({
   const { rows, status } = useResponses(on);
   const data = tally(rows, colKey, /,\s+/);
   const [winner, votes] = data[0] ?? [undefined, 0];
-  const { phase, flick } = useSuspense(
+  const { phase, flick, flickId } = useSuspense(
     on,
     data.map(([l]) => l),
     winner,
@@ -1795,7 +1799,7 @@ const AwardPage = ({
             <>
               <p style={{ margin: 0, fontFamily: MONO, fontSize: 26, letterSpacing: 6, color: MUTED }}>AND THE WINNER IS</p>
               <p
-                key={flick}
+                key={flickId}
                 style={{
                   margin: 0,
                   padding: '0 60px',
@@ -1973,6 +1977,7 @@ const LotteryPage: Page = () => {
   const { rows, status } = useResponses(on);
   const names = [...new Set(rows.map((r) => pick(r, COL.name)).filter(Boolean))];
   const [shown, setShown] = useState('');
+  const [tick, setTick] = useState(0);
   const [rolling, setRolling] = useState(false);
   const [winners, setWinners] = useState<string[]>([]);
   const [burst, setBurst] = useState(0);
@@ -1983,9 +1988,10 @@ const LotteryPage: Page = () => {
     const winner = pool[Math.floor(Math.random() * pool.length)];
     let delay = 45;
     let elapsed = 0;
+    let steps = 0;
     const step = () => {
       elapsed += delay;
-      if (elapsed > 3800) {
+      if (elapsed > 3800 && steps >= MIN_FLICKS) {
         setShown(winner);
         setWinners((w) => [...w, winner]);
         setRolling(false);
@@ -1993,6 +1999,8 @@ const LotteryPage: Page = () => {
         return;
       }
       setShown(pool[Math.floor(Math.random() * pool.length)]);
+      setTick((n) => n + 1);
+      steps++;
       delay *= 1.1;
       window.setTimeout(step, delay);
     };
@@ -2035,7 +2043,7 @@ const LotteryPage: Page = () => {
         >
           {shown ? (
             <p
-              key={justWon ? 'win' : shown}
+              key={justWon ? 'win' : tick}
               style={{
                 margin: 0,
                 fontSize: justWon ? 150 : 120,
