@@ -14,8 +14,8 @@
    ```
 2. 下載這個 repo：
    ```bash
-   git clone https://github.com/<組織名稱>/<repo 名稱>.git
-   cd <repo 名稱>
+   git clone https://github.com/GDG-NTUST/115-1-final-meeting-slides.git
+   cd 115-1-final-meeting-slides
    ```
    沒有裝 git 的話，也可以在 GitHub 頁面按 **Code → Download ZIP**，解壓縮後進到資料夾裡。
 3. 安裝套件：
